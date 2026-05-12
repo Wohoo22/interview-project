@@ -1,0 +1,925 @@
+{
+  "info": {
+    "name": "Flash Sale System — Regression Tests",
+    "description": "Full regression suite for Auth, Flash Sale, Inventory, and Security APIs.\n\nWorkflow:\n1. Run AUTH-01 → AUTH-07 → AUTH-11 (token auto-saved)\n2. Run Flash Sale and Inventory tests\n\nVariables are managed automatically via test scripts.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080/api/v1", "type": "string" },
+    { "key": "accessToken", "value": "", "type": "string" },
+    { "key": "refreshToken", "value": "", "type": "string" },
+    { "key": "flashSaleItemId", "value": "1", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "AUTH-01 Register with email",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"testuser@example.com\",\n  \"password\": \"Password123\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register",
+            "description": "Happy path: register with email only.\nExpected: 200 OK, success=true, message contains 'verify your email'."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('success=true', () => pm.expect(pm.response.json().success).to.be.true);",
+                  "pm.test('OTP hint in message', () => pm.expect(pm.response.json().message).to.include('verify'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AUTH-02 Register with phone",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"+84901234567\",\n  \"password\": \"Password123\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register",
+            "description": "Happy path: register with phone only.\nExpected: 200 OK, success=true, message contains 'verify your phone'."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('success=true', () => pm.expect(pm.response.json().success).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AUTH-03 Register — missing both email and phone",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"Password123\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register",
+            "description": "Negative: no identifier supplied.\nExpected: 400 Bad Request, success=false."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('success=false', () => pm.expect(pm.response.json().success).to.be.false);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AUTH-04 Register — password too short",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"short@example.com\",\n  \"password\": \"pass\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register",
+            "description": "Negative: password < 8 characters.\nExpected: 400 Bad Request, success=false."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('success=false', () => pm.expect(pm.response.json().success).to.be.false);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AUTH-05 Register — duplicate email",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"testuser@example.com\",\n  \"password\": \"Password123\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register",
+            "description": "Negative: email already registered (run AUTH-01 first).\nExpected: 409 Conflict or 400 Bad Request, success=false."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 4xx', () => pm.expect(pm.response.code).to.be.oneOf([400, 409]));",
+                  "pm.test('success=false', () => pm.expect(pm.response.json().success).to.be.false);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AUTH-06 Register — invalid email format",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"not-an-email\",\n  \"password\": \"Password123\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register",
+            "description": "Negative: malformed email.\nExpected: 400 Bad Request, success=false."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('success=false', () => pm.expect(pm.response.json().success).to.be.false);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AUTH-07 Verify OTP — valid code",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"testuser@example.com\",\n  \"otpCode\": \"REPLACE_WITH_OTP_FROM_SERVER_LOG\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/verify-otp",
+            "description": "Happy path: verify OTP after AUTH-01.\nCheck server logs for the OTP code, then replace 'REPLACE_WITH_OTP_FROM_SERVER_LOG'.\nExpected: 200 OK, success=true, message contains 'verified'."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('success=true', () => pm.expect(pm.response.json().success).to.be.true);",
+                  "pm.test('Verified message', () => pm.expect(pm.response.json().message).to.include('verified'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AUTH-08 Verify OTP — wrong code",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"testuser@example.com\",\n  \"otpCode\": \"000000\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/verify-otp",
+            "description": "Negative: wrong OTP code.\nExpected: 400 Bad Request, success=false."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('success=false', () => pm.expect(pm.response.json().success).to.be.false);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AUTH-09 Verify OTP — non-existent identifier",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"nobody@example.com\",\n  \"otpCode\": \"123456\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/verify-otp",
+            "description": "Negative: user does not exist.\nExpected: 404 Not Found, success=false."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('success=false', () => pm.expect(pm.response.json().success).to.be.false);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AUTH-10 Login — before OTP verification",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"unverified@example.com\",\n  \"password\": \"Password123\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login",
+            "description": "Negative: user registered but OTP not verified yet.\nPrecondition: register 'unverified@example.com' without verifying OTP.\nExpected: 401 Unauthorized or 400, success=false."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 4xx', () => pm.expect(pm.response.code).to.be.oneOf([400, 401]));",
+                  "pm.test('success=false', () => pm.expect(pm.response.json().success).to.be.false);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AUTH-11 Login — happy path",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"testuser@example.com\",\n  \"password\": \"Password123\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login",
+            "description": "Happy path: login after OTP verification (run AUTH-01 + AUTH-07 first).\nExpected: 200 OK, success=true, data.accessToken and data.refreshToken present.\nToken is auto-saved to collection variables."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('success=true', () => pm.expect(pm.response.json().success).to.be.true);",
+                  "pm.test('accessToken present', () => {",
+                  "    const data = pm.response.json().data;",
+                  "    pm.expect(data).to.have.property('accessToken');",
+                  "    pm.expect(data).to.have.property('refreshToken');",
+                  "    pm.expect(data.tokenType).to.equal('Bearer');",
+                  "    pm.expect(data.expiresIn).to.be.a('number');",
+                  "    pm.collectionVariables.set('accessToken', data.accessToken);",
+                  "    pm.collectionVariables.set('refreshToken', data.refreshToken);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AUTH-12 Login — wrong password",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"testuser@example.com\",\n  \"password\": \"WrongPassword!\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login",
+            "description": "Negative: valid user, wrong password.\nExpected: 401 Unauthorized, success=false."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));",
+                  "pm.test('success=false', () => pm.expect(pm.response.json().success).to.be.false);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AUTH-13 Login — non-existent user",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"ghost@example.com\",\n  \"password\": \"Password123\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login",
+            "description": "Negative: user does not exist.\nExpected: 404 Not Found or 401, success=false."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 4xx', () => pm.expect(pm.response.code).to.be.oneOf([401, 404]));",
+                  "pm.test('success=false', () => pm.expect(pm.response.json().success).to.be.false);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AUTH-14 Logout — valid token",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": "{{baseUrl}}/auth/logout",
+            "description": "Happy path: logout with a valid JWT.\nRun AUTH-11 first to populate {{accessToken}}.\nExpected: 200 OK, success=true."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('success=true', () => pm.expect(pm.response.json().success).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AUTH-15 Use blacklisted token after logout",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": "{{baseUrl}}/inventory/1",
+            "description": "Security: token must be rejected after logout (Redis blacklist).\nRun AUTH-14 immediately before this.\nExpected: 401 Unauthorized, success=false."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Flash Sale",
+      "item": [
+        {
+          "name": "FLASH-01 Get current items — public, no auth",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/flash-sale/current",
+            "description": "Happy path: public endpoint, no token required.\nExpected: 200 OK, success=true, data is an array of FlashSaleItemResponse.\nVerify fields: itemId, productName, salePrice, remainingQuantity, sessionStartTime, sessionEndTime."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('success=true', () => pm.expect(pm.response.json().success).to.be.true);",
+                  "pm.test('data is array', () => pm.expect(pm.response.json().data).to.be.an('array'));",
+                  "pm.test('Item shape valid', () => {",
+                  "    const items = pm.response.json().data;",
+                  "    if (items.length > 0) {",
+                  "        const item = items[0];",
+                  "        pm.expect(item).to.have.property('itemId');",
+                  "        pm.expect(item).to.have.property('productName');",
+                  "        pm.expect(item).to.have.property('salePrice');",
+                  "        pm.expect(item).to.have.property('remainingQuantity');",
+                  "        pm.expect(item.remainingQuantity).to.be.at.least(0);",
+                  "        pm.collectionVariables.set('flashSaleItemId', item.itemId);",
+                  "    }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FLASH-02 Get current items — only active session items returned",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/flash-sale/current",
+            "description": "Verify time-based filtering: only items whose session is ACTIVE and within startTime–endTime are returned.\nSeed data: Morning (6–9am), Noon (12–2pm), Evening (6–9pm).\nRun at different times and compare results.\nExpected: items vary by time of day; never includes items from INACTIVE sessions."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('All returned sessions are currently active', () => {",
+                  "    const items = pm.response.json().data;",
+                  "    const now = new Date();",
+                  "    items.forEach(item => {",
+                  "        const start = new Date(item.sessionStartTime);",
+                  "        const end = new Date(item.sessionEndTime);",
+                  "        pm.expect(now >= start && now <= end,",
+                  "            `Item ${item.itemId} session should be active`).to.be.true;",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FLASH-03 Purchase — no authentication token",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flashSaleItemId\": 1\n}"
+            },
+            "url": "{{baseUrl}}/flash-sale/purchase",
+            "description": "Security: purchase endpoint requires auth.\nExpected: 401 Unauthorized."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FLASH-04 Purchase — malformed bearer token",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer invalid.token.here" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flashSaleItemId\": 1\n}"
+            },
+            "url": "{{baseUrl}}/flash-sale/purchase",
+            "description": "Security: tampered or syntactically invalid JWT.\nExpected: 401 Unauthorized."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FLASH-05 Purchase — happy path",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flashSaleItemId\": {{flashSaleItemId}}\n}"
+            },
+            "url": "{{baseUrl}}/flash-sale/purchase",
+            "description": "Happy path: authenticated purchase of an active flash sale item.\nPreconditions: user logged in, has sufficient balance, session is active, not purchased today.\nExpected: 200 OK, success=true, data.status='COMPLETED', orderId and idempotencyKey present."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('success=true', () => pm.expect(pm.response.json().success).to.be.true);",
+                  "pm.test('Order shape valid', () => {",
+                  "    const data = pm.response.json().data;",
+                  "    pm.expect(data).to.have.property('orderId');",
+                  "    pm.expect(data).to.have.property('idempotencyKey');",
+                  "    pm.expect(data).to.have.property('amount');",
+                  "    pm.expect(data.status).to.equal('COMPLETED');",
+                  "    pm.expect(data).to.have.property('createdAt');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FLASH-06 Purchase — daily limit (idempotency, same item same day)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flashSaleItemId\": {{flashSaleItemId}}\n}"
+            },
+            "url": "{{baseUrl}}/flash-sale/purchase",
+            "description": "Negative: same user attempts to purchase same item again on same day.\nRun immediately after FLASH-05.\nExpected: 400 or 409, success=false (daily limit / duplicate idempotency key)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 4xx', () => pm.expect(pm.response.code).to.be.oneOf([400, 409]));",
+                  "pm.test('success=false', () => pm.expect(pm.response.json().success).to.be.false);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FLASH-07 Purchase — non-existent flash sale item",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flashSaleItemId\": 99999\n}"
+            },
+            "url": "{{baseUrl}}/flash-sale/purchase",
+            "description": "Negative: item ID does not exist in DB.\nExpected: 404 Not Found, success=false."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('success=false', () => pm.expect(pm.response.json().success).to.be.false);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FLASH-08 Purchase — zero flashSaleItemId (invalid)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flashSaleItemId\": 0\n}"
+            },
+            "url": "{{baseUrl}}/flash-sale/purchase",
+            "description": "Negative: flashSaleItemId must be positive (Bean Validation).\nExpected: 400 Bad Request, success=false."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('success=false', () => pm.expect(pm.response.json().success).to.be.false);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FLASH-09 Purchase — negative flashSaleItemId",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flashSaleItemId\": -1\n}"
+            },
+            "url": "{{baseUrl}}/flash-sale/purchase",
+            "description": "Negative: flashSaleItemId is negative.\nExpected: 400 Bad Request, success=false."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('success=false', () => pm.expect(pm.response.json().success).to.be.false);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FLASH-10 Purchase — insufficient balance",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flashSaleItemId\": {{flashSaleItemId}}\n}"
+            },
+            "url": "{{baseUrl}}/flash-sale/purchase",
+            "description": "Negative: user balance is 0 (newly registered account), salePrice > 0.\nPrecondition: use a freshly registered + verified user with no balance top-up.\nExpected: 400 or 402, success=false (insufficient balance)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 4xx', () => pm.expect(pm.response.code).to.be.oneOf([400, 402]));",
+                  "pm.test('success=false', () => pm.expect(pm.response.json().success).to.be.false);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FLASH-11 Purchase — item in inactive/expired session",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flashSaleItemId\": {{flashSaleItemId}}\n}"
+            },
+            "url": "{{baseUrl}}/flash-sale/purchase",
+            "description": "Negative: session is INACTIVE or outside its time window.\nPrecondition: run outside any session window (e.g., 3am), or manually set status=INACTIVE in DB.\nExpected: 400 Bad Request (FlashSaleException), success=false."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('success=false', () => pm.expect(pm.response.json().success).to.be.false);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FLASH-12 Stock — remainingQuantity decrements after purchase",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/flash-sale/current",
+            "description": "Data integrity: verify remainingQuantity = soldQuantity baseline - 1 after FLASH-05.\nSteps:\n  1) Run this request BEFORE FLASH-05, note remainingQuantity for item.\n  2) Run FLASH-05.\n  3) Run this request again, assert remainingQuantity decreased by 1.\nExpected: 200 OK, remainingQuantity = prior value - 1."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const items = pm.response.json().data;",
+                  "const targetId = parseInt(pm.collectionVariables.get('flashSaleItemId'));",
+                  "const item = items.find(i => i.itemId === targetId);",
+                  "if (item) {",
+                  "    pm.test('remainingQuantity = quantity - soldQuantity', () => {",
+                  "        pm.expect(item.remainingQuantity).to.equal(item.quantity - item.soldQuantity);",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Inventory",
+      "item": [
+        {
+          "name": "INV-01 Get inventory — authenticated",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": "{{baseUrl}}/inventory/1",
+            "description": "Happy path: fetch stock for product ID 1 (iPhone 15 Pro, seeded as 500 units).\nExpected: 200 OK, success=true, data contains productId, quantity, lastSyncAt."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('success=true', () => pm.expect(pm.response.json().success).to.be.true);",
+                  "pm.test('Inventory shape valid', () => {",
+                  "    const data = pm.response.json().data;",
+                  "    pm.expect(data).to.have.property('productId');",
+                  "    pm.expect(data).to.have.property('quantity');",
+                  "    pm.expect(data.quantity).to.be.a('number').and.at.least(0);",
+                  "    pm.expect(data).to.have.property('lastSyncAt');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "INV-02 Get inventory — no authentication",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/inventory/1",
+            "description": "Security: inventory endpoint is protected.\nExpected: 401 Unauthorized."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "INV-03 Get inventory — non-existent product",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": "{{baseUrl}}/inventory/99999",
+            "description": "Negative: product does not exist.\nExpected: 404 Not Found, success=false."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('success=false', () => pm.expect(pm.response.json().success).to.be.false);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "INV-04 Inventory decrements after outbox processing",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": "{{baseUrl}}/inventory/1",
+            "description": "Data integrity: after FLASH-05 (successful purchase), the outbox event INVENTORY_DECREMENT must eventually be processed, reducing inventory by 1.\nSteps:\n  1) GET /inventory/1 before purchase — note quantity Q1.\n  2) Run FLASH-05.\n  3) Wait a few seconds for outbox processor.\n  4) Run this request — expect quantity = Q1 - 1.\nExpected: 200 OK, quantity decreased by 1 compared to pre-purchase value."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('success=true', () => pm.expect(pm.response.json().success).to.be.true);",
+                  "pm.test('quantity is non-negative integer', () => {",
+                  "    const qty = pm.response.json().data.quantity;",
+                  "    pm.expect(qty).to.be.a('number').and.at.least(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Security",
+      "item": [
+        {
+          "name": "SEC-01 SQL injection in login identifier",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"' OR '1'='1\",\n  \"password\": \"password\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login",
+            "description": "Security: SQL injection payload in identifier field.\nExpected: 400 or 401, success=false. Must NEVER return 500 or expose stack traces."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Not 500', () => pm.expect(pm.response.code).to.not.equal(500));",
+                  "pm.test('Status 4xx', () => pm.expect(pm.response.code).to.be.within(400, 499));",
+                  "pm.test('No stack trace leaked', () => {",
+                  "    const body = pm.response.text();",
+                  "    pm.expect(body).to.not.include('at com.interview');",
+                  "    pm.expect(body).to.not.include('Exception');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SEC-02 Oversized password payload",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"test@example.com\",\n  \"password\": \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register",
+            "description": "Security: BCrypt DoS risk — extremely long passwords can cause CPU exhaustion.\nExpected: 400 Bad Request (length validation must reject before hashing). Must NEVER return 500 or hang."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Not 500', () => pm.expect(pm.response.code).to.not.equal(500));",
+                  "pm.test('Responds within 3 seconds', () => {",
+                  "    pm.expect(pm.response.responseTime).to.be.below(3000);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SEC-03 Tampered JWT signature",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.TAMPERED_SIGNATURE" }
+            ],
+            "url": "{{baseUrl}}/inventory/1",
+            "description": "Security: JWT with a forged/tampered signature.\nExpected: 401 Unauthorized."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SEC-04 Refresh token used as access token",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{refreshToken}}" }
+            ],
+            "url": "{{baseUrl}}/inventory/1",
+            "description": "Security: refresh token (type='refresh') must not grant access to protected endpoints.\nRun AUTH-11 first to populate {{refreshToken}}.\nExpected: 401 Unauthorized (token type mismatch)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

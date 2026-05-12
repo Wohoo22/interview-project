@@ -1,0 +1,406 @@
+### ============================================================
+### REGRESSION TESTS — Flash Sale System
+### Run with VS Code REST Client extension (humao.rest-client)
+### ============================================================
+### Prerequisites: App running on localhost:8080
+###                Redis + PostgreSQL up (docker-compose up -d)
+### ============================================================
+
+@baseUrl = http://localhost:8080/api/v1
+
+# ─────────────────────────────────────────────────────────────
+# VARIABLES (populated after successful login)
+# ─────────────────────────────────────────────────────────────
+@accessToken = <replace_after_login>
+@flashSaleItemId = 1
+
+
+###############################################################
+# AUTH-01: Register with email (happy path)
+###############################################################
+# Expected: 200 OK, "Registration successful. Please verify your email."
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "testuser@example.com",
+  "password": "Password123"
+}
+
+###############################################################
+# AUTH-02: Register with phone (happy path)
+###############################################################
+# Expected: 200 OK, "Registration successful. Please verify your phone."
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "phone": "+84901234567",
+  "password": "Password123"
+}
+
+###############################################################
+# AUTH-03: Register — missing both email and phone
+###############################################################
+# Expected: 400 Bad Request (validation error)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "password": "Password123"
+}
+
+###############################################################
+# AUTH-04: Register — password too short (< 8 chars)
+###############################################################
+# Expected: 400 Bad Request (validation error)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "short@example.com",
+  "password": "pass"
+}
+
+###############################################################
+# AUTH-05: Register — duplicate email
+###############################################################
+# Expected: 409 Conflict or 400 Bad Request (email already exists)
+# Note: Run AUTH-01 first, then re-run this request
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "testuser@example.com",
+  "password": "Password123"
+}
+
+###############################################################
+# AUTH-06: Register — invalid email format
+###############################################################
+# Expected: 400 Bad Request (invalid email)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "not-an-email",
+  "password": "Password123"
+}
+
+###############################################################
+# AUTH-07: Verify OTP — valid code
+###############################################################
+# Expected: 200 OK, "Email verified successfully"
+# Note: Check server logs for OTP code after running AUTH-01
+POST {{baseUrl}}/auth/verify-otp
+Content-Type: application/json
+
+{
+  "identifier": "testuser@example.com",
+  "otpCode": "123456"
+}
+
+###############################################################
+# AUTH-08: Verify OTP — wrong code
+###############################################################
+# Expected: 400 Bad Request (invalid OTP)
+POST {{baseUrl}}/auth/verify-otp
+Content-Type: application/json
+
+{
+  "identifier": "testuser@example.com",
+  "otpCode": "000000"
+}
+
+###############################################################
+# AUTH-09: Verify OTP — non-existent identifier
+###############################################################
+# Expected: 404 Not Found
+POST {{baseUrl}}/auth/verify-otp
+Content-Type: application/json
+
+{
+  "identifier": "nobody@example.com",
+  "otpCode": "123456"
+}
+
+###############################################################
+# AUTH-10: Login — before OTP verification
+###############################################################
+# Expected: 401 Unauthorized or 400 (channel not verified)
+# Note: Run AUTH-05 (new email) without verifying OTP, then login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "identifier": "short@example.com",
+  "password": "Password123"
+}
+
+###############################################################
+# AUTH-11: Login — happy path (run AFTER AUTH-01 + AUTH-07)
+###############################################################
+# Expected: 200 OK, { accessToken, refreshToken, tokenType: "Bearer", expiresIn }
+# Copy accessToken into @accessToken variable above
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "identifier": "testuser@example.com",
+  "password": "Password123"
+}
+
+###############################################################
+# AUTH-12: Login — wrong password
+###############################################################
+# Expected: 401 Unauthorized
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "identifier": "testuser@example.com",
+  "password": "WrongPassword!"
+}
+
+###############################################################
+# AUTH-13: Login — non-existent user
+###############################################################
+# Expected: 404 Not Found or 401 Unauthorized
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "identifier": "ghost@example.com",
+  "password": "Password123"
+}
+
+###############################################################
+# AUTH-14: Logout — valid token
+###############################################################
+# Expected: 200 OK
+# Note: Set @accessToken first from AUTH-11 response
+POST {{baseUrl}}/auth/logout
+Authorization: Bearer {{accessToken}}
+
+###############################################################
+# AUTH-15: Use blacklisted token after logout
+###############################################################
+# Expected: 401 Unauthorized (token blacklisted in Redis)
+# Note: Run AUTH-14 first, then immediately call a protected endpoint
+GET {{baseUrl}}/inventory/1
+Authorization: Bearer {{accessToken}}
+
+
+###############################################################
+# FLASH-SALE-01: Get current flash sale items (public, no auth)
+###############################################################
+# Expected: 200 OK, array of FlashSaleItemResponse
+# Verify fields: itemId, productId, productName, salePrice,
+#                quantity, soldQuantity, remainingQuantity,
+#                sessionName, sessionStartTime, sessionEndTime
+GET {{baseUrl}}/flash-sale/current
+
+###############################################################
+# FLASH-SALE-02: Get current items returns correct session items
+###############################################################
+# Expected: Only items belonging to sessions that are ACTIVE
+#           and whose startTime <= now <= endTime
+# Seed data has Morning(6-9am), Noon(12-2pm), Evening(6-9pm) sessions
+# Run at different times of day to verify filter is time-aware
+GET {{baseUrl}}/flash-sale/current
+
+###############################################################
+# FLASH-SALE-03: Purchase — no authentication token
+###############################################################
+# Expected: 401 Unauthorized
+POST {{baseUrl}}/flash-sale/purchase
+Content-Type: application/json
+
+{
+  "flashSaleItemId": 1
+}
+
+###############################################################
+# FLASH-SALE-04: Purchase — invalid (missing) bearer token
+###############################################################
+# Expected: 401 Unauthorized
+POST {{baseUrl}}/flash-sale/purchase
+Authorization: Bearer invalid.token.here
+Content-Type: application/json
+
+{
+  "flashSaleItemId": 1
+}
+
+###############################################################
+# FLASH-SALE-05: Purchase — happy path
+###############################################################
+# Expected: 200 OK, { orderId, idempotencyKey, amount, status: "COMPLETED", createdAt }
+# Precondition: active flash sale session exists for item 1,
+#               user has sufficient balance, not purchased today
+POST {{baseUrl}}/flash-sale/purchase
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "flashSaleItemId": {{flashSaleItemId}}
+}
+
+###############################################################
+# FLASH-SALE-06: Purchase — idempotency / daily limit (same item, same day)
+###############################################################
+# Expected: 409 Conflict or 400 Bad Request (already purchased today)
+# Run immediately after FLASH-SALE-05 with the same user token
+POST {{baseUrl}}/flash-sale/purchase
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "flashSaleItemId": {{flashSaleItemId}}
+}
+
+###############################################################
+# FLASH-SALE-07: Purchase — non-existent flash sale item ID
+###############################################################
+# Expected: 404 Not Found
+POST {{baseUrl}}/flash-sale/purchase
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "flashSaleItemId": 99999
+}
+
+###############################################################
+# FLASH-SALE-08: Purchase — invalid request body (zero ID)
+###############################################################
+# Expected: 400 Bad Request (flashSaleItemId must be positive)
+POST {{baseUrl}}/flash-sale/purchase
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "flashSaleItemId": 0
+}
+
+###############################################################
+# FLASH-SALE-09: Purchase — negative flashSaleItemId
+###############################################################
+# Expected: 400 Bad Request
+POST {{baseUrl}}/flash-sale/purchase
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "flashSaleItemId": -1
+}
+
+###############################################################
+# FLASH-SALE-10: Purchase — insufficient balance
+###############################################################
+# Expected: 400/402 (insufficient balance)
+# Precondition: ensure user balance is 0 (new user with no balance)
+#               and the flash sale item has a non-zero salePrice
+POST {{baseUrl}}/flash-sale/purchase
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "flashSaleItemId": 1
+}
+
+###############################################################
+# FLASH-SALE-11: Purchase — item in inactive session
+###############################################################
+# Expected: 400 Bad Request (FlashSaleException: session not active)
+# Precondition: Manually set a flash_sale_session status=INACTIVE
+#               or run this test outside of session time window
+POST {{baseUrl}}/flash-sale/purchase
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "flashSaleItemId": 2
+}
+
+###############################################################
+# FLASH-SALE-12: Stock decrement reflected in remainingQuantity
+###############################################################
+# Expected: remainingQuantity after purchase = original - 1
+# Steps:
+#   1) GET /flash-sale/current → note remainingQuantity for item
+#   2) POST /flash-sale/purchase → buy the item
+#   3) GET /flash-sale/current → verify remainingQuantity decreased by 1
+GET {{baseUrl}}/flash-sale/current
+
+
+###############################################################
+# INVENTORY-01: Get inventory — authenticated
+###############################################################
+# Expected: 200 OK, { productId, quantity, lastSyncAt }
+GET {{baseUrl}}/inventory/1
+Authorization: Bearer {{accessToken}}
+
+###############################################################
+# INVENTORY-02: Get inventory — no authentication
+###############################################################
+# Expected: 401 Unauthorized
+GET {{baseUrl}}/inventory/1
+
+###############################################################
+# INVENTORY-03: Get inventory — non-existent product
+###############################################################
+# Expected: 404 Not Found
+GET {{baseUrl}}/inventory/99999
+Authorization: Bearer {{accessToken}}
+
+###############################################################
+# INVENTORY-04: Inventory decremented after flash sale purchase
+###############################################################
+# Steps:
+#   1) GET /inventory/{productId} → note quantity Q1
+#   2) POST /flash-sale/purchase → purchase item linked to this product
+#   3) Wait for outbox event processing (INVENTORY_DECREMENT)
+#   4) GET /inventory/{productId} → verify quantity = Q1 - 1
+GET {{baseUrl}}/inventory/1
+Authorization: Bearer {{accessToken}}
+
+
+###############################################################
+# SECURITY-01: SQL injection attempt in login identifier
+###############################################################
+# Expected: 400 Bad Request or 401 Unauthorized (never 500)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "identifier": "' OR '1'='1",
+  "password": "password"
+}
+
+###############################################################
+# SECURITY-02: Oversized payload
+###############################################################
+# Expected: 400 Bad Request or 413 Payload Too Large (never 500/OOM)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "test@example.com",
+  "password": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+}
+
+###############################################################
+# SECURITY-03: Expired / tampered JWT
+###############################################################
+# Expected: 401 Unauthorized
+GET {{baseUrl}}/inventory/1
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.TAMPERED_SIGNATURE
+
+###############################################################
+# SECURITY-04: JWT with wrong type claim (refresh token used as access token)
+###############################################################
+# Expected: 401 Unauthorized (type mismatch)
+# Note: Use the refreshToken from AUTH-11 response here
+GET {{baseUrl}}/inventory/1
+Authorization: Bearer <refreshToken_from_login>
