@@ -12,10 +12,11 @@ services:
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "flashsale", "-pflashsale123"]
-      interval: 10s
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "flashsale", "-pflashsale123"]
+      interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
+      start_period: 30s
 
   redis:
     image: redis:7-alpine
@@ -50,6 +51,7 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    restart: on-failure
 
 volumes:
   mysql_data:
